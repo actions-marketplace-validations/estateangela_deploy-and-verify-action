@@ -1,0 +1,69 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with: { go-version: stable }
+      - name: actionlint (includes shellcheck on run blocks)
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - name: shellcheck scripts
+        run: shellcheck verify.sh tests/run.sh
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ./tests/run.sh
+
+  action:
+    # Runs the action the way users do (uses: ./) against the mock service.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start mock service
+        run: |
+          python3 tests/mock_server.py 8765 3 &
+          for _ in $(seq 1 50); do curl -fsS http://127.0.0.1:8765/version && break; sleep 0.1; done
+
+      - name: Deploy and verify
+        id: ok
+        uses: ./
+        with:
+          url: http://127.0.0.1:8765
+          deploy-hook: http://127.0.0.1:8765/deploy?key=not-a-real-secret
+          image: ghcr.io/example/app:abc1234
+          expected-version: abc1234
+          timeout: "60"
+          interval: "1"
+      - name: Outputs are set
+        env:
+          VERSION: ${{ steps.ok.outputs.version }}
+          ELAPSED: ${{ steps.ok.outputs.elapsed-seconds }}
+        run: |
+          test "$VERSION" = abc1234
+          [[ "$ELAPSED" =~ ^[0-9]+$ ]]
+
+      - name: Wrong version must fail
+        id: bad
+        continue-on-error: true
+        uses: ./
+        with:
+          url: http://127.0.0.1:8765
+          expected-version: never
+          timeout: "3"
+          interval: "1"
+      - name: Failure was reported
+        env:
+          OUTCOME: ${{ steps.bad.outcome }}
+        run: test "$OUTCOME" = failure

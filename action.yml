@@ -1,0 +1,78 @@
+name: Deploy and Verify
+description: Trigger a deploy hook (optionally pinning an image), then wait until your service actually reports the new version.
+author: estateangela
+branding:
+  icon: check-circle
+  color: green
+
+inputs:
+  url:
+    description: Base URL of the deployed service, e.g. https://my-app.onrender.com
+    required: true
+  expected-version:
+    description: Version the service must report before this step succeeds (e.g. the short commit SHA).
+    required: true
+  deploy-hook:
+    description: >-
+      Deploy hook URL to POST to first (store it as a secret). Leave empty to only verify.
+      It is masked in logs.
+    required: false
+    default: ""
+  image:
+    description: Image reference to deploy, appended to the hook URL as the query parameter named by image-param.
+    required: false
+    default: ""
+  image-param:
+    description: Query parameter used to pass the image to the deploy hook (Render uses imgURL).
+    required: false
+    default: imgURL
+  version-path:
+    description: Path that returns the running version.
+    required: false
+    default: /version
+  version-field:
+    description: >-
+      JSON field holding the version; dots for nested fields (e.g. build.commit).
+      Empty means the response body is the version as plain text.
+    required: false
+    default: version
+  timeout:
+    description: Seconds to wait for the new version, including cold starts.
+    required: false
+    default: "600"
+  interval:
+    description: Seconds between checks.
+    required: false
+    default: "10"
+  consecutive:
+    description: Number of consecutive matching responses required, to ride out rolling deploys.
+    required: false
+    default: "1"
+
+outputs:
+  version:
+    description: Version reported by the service when the step succeeded.
+    value: ${{ steps.run.outputs.version }}
+  elapsed-seconds:
+    description: Seconds from start (after the deploy hook) until the new version was confirmed.
+    value: ${{ steps.run.outputs.elapsed-seconds }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      # Inputs are passed through the environment, never interpolated into the
+      # script, so values cannot inject shell code.
+      env:
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_EXPECTED_VERSION: ${{ inputs.expected-version }}
+        INPUT_DEPLOY_HOOK: ${{ inputs.deploy-hook }}
+        INPUT_IMAGE: ${{ inputs.image }}
+        INPUT_IMAGE_PARAM: ${{ inputs.image-param }}
+        INPUT_VERSION_PATH: ${{ inputs.version-path }}
+        INPUT_VERSION_FIELD: ${{ inputs.version-field }}
+        INPUT_TIMEOUT: ${{ inputs.timeout }}
+        INPUT_INTERVAL: ${{ inputs.interval }}
+        INPUT_CONSECUTIVE: ${{ inputs.consecutive }}
+      run: "$GITHUB_ACTION_PATH/verify.sh"
