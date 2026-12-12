@@ -3,7 +3,7 @@
 # Note: the ::add-mask:: line is consumed by the Actions runner and never shown,
 # so the leak check ignores it.
 set -uo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 PORT="${PORT:-18765}"
 python3 tests/mock_server.py "$PORT" 3 & srv=$!
 trap 'kill $srv 2>/dev/null' EXIT
@@ -18,7 +18,7 @@ check() { # check <name> <expect: ok|fail> <grep-in-output> -- env...
   if { [ "$want" = ok ] && [ $rc -eq 0 ]; } || { [ "$want" = fail ] && [ $rc -ne 0 ]; }; then
     if grep -qF -- "$needle" <<<"$out"; then pass=$((pass+1)); echo "PASS $name"; return; fi
   fi
-  fail=$((fail+1)); echo "FAIL $name (rc=$rc)"; echo "$out" | sed 's/^/    /'
+  fail=$((fail+1)); echo "FAIL $name (rc=$rc)"; while IFS= read -r line; do echo "    $line"; done <<<"$out"
 }
 
 HOOK="http://127.0.0.1:$PORT/deploy?key=s3cr3t"
