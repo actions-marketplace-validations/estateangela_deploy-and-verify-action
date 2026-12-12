@@ -10,15 +10,16 @@ permissions:
 
 jobs:
   move:
-    if: startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease
+    if: ${{ !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - env:
           TAG: ${{ github.event.release.tag_name }}
         run: |
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a semver tag: $TAG"; exit 1; }
-          major="${TAG%%.*}"
+          # Accept "v1.2.3" and "1.2.3"; the major tag is always "v1".
+          [[ "$TAG" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a semver tag: $TAG"; exit 1; }
+          major="v${TAG#v}"; major="${major%%.*}"
           git tag -f "$major" "$TAG"
           git push -f origin "refs/tags/$major"
           echo "### Moved \`$major\` to $TAG" >> "$GITHUB_STEP_SUMMARY"
